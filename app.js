@@ -10,7 +10,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmtDate = d => { const x = new Date(d); return x.getFullYear()+'.'+String(x.getMonth()+1).padStart(2,'0')+'.'+String(x.getDate()).padStart(2,'0'); };
 const fmtSize = n => !n ? '' : n < 1024*1024 ? Math.max(1,Math.round(n/1024))+' KB' : (n/1024/1024).toFixed(1)+' MB';
 const MIME = {pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
-const isStaff = () => session?.user?.app_metadata?.role === 'staff';
+const role = () => session?.user?.app_metadata?.role;
+const isStaff = () => role()==='staff' || role()==='admin';   // файл байршуулах, татах эрхтэй
+const isAdmin = () => role()==='admin';
+const dispName = () => { const u=session?.user; return (u?.user_metadata?.full_name || (u?.email||'').split('@')[0] || '').trim(); };
+const toEmail = v => { v=v.trim(); return v.includes('@') ? v : v.toLowerCase()+'@'+C.loginDomain; };
 const pubUrl = (f, dl) => sb.storage.from(C.bucket).getPublicUrl(f.storage_path, dl ? {download: f.original_name} : undefined).data.publicUrl;
 
 function toast(msg, bad){ const t=$('#toast'); t.textContent=msg; t.className='toast show'+(bad?' bad':''); clearTimeout(toast.t); toast.t=setTimeout(()=>t.className='toast',3500); }
@@ -24,8 +28,9 @@ function parseHash(){
 }
 function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===k)); }
 function updateAuthUI(){
-  $('#navAdmin').textContent = session ? 'Удирдлага' : 'Нэвтрэх';
+  $('#navAdmin').textContent = !session ? 'Нэвтрэх' : isAdmin() ? 'Удирдлага' : 'Файл байршуулах';
   $('#navLogout').hidden = !session;
+  const nu = $('#navUser'); nu.hidden = !session; nu.textContent = session ? 'Сайн байна уу, '+dispName() : '';
 }
 
 /* ---------- shared renders ---------- */
@@ -45,11 +50,35 @@ function newsCard(n, full){
 async function getCats(){ const {data,error}=await sb.from('categories').select('*').order('sort_order').order('name'); if(error) throw error; return data; }
 const catMap = cats => Object.fromEntries(cats.map(c=>[c.id,c.name]));
 
+/* ---------- 3D hero (CSS 3D, no libs) ---------- */
+function heroScene(){
+  return `<div class="scene" id="scene" aria-hidden="true"><div class="stage" id="stage">
+    <div class="slab"><i class="s3"></i><i class="s2"></i><i class="s1"></i><img class="face" src="assets/emblem.svg" alt="" width="150" height="150"></div>
+    <div class="doc d1"><b>PDF</b></div><div class="doc d2"><b>DOC</b></div><div class="doc d3"><b>XLS</b></div>
+    <div class="cloud"><span></span></div><div class="spark sp1"></div><div class="spark sp2"></div></div></div>`;
+}
+let sceneCleanup = null;
+function initScene(){
+  if(sceneCleanup){ sceneCleanup(); sceneCleanup=null; }
+  const sc = $('#scene'), st = $('#stage'); if(!sc||!st) return;
+  const rm = matchMedia('(prefers-reduced-motion: reduce)');
+  if(rm.matches){ sc.classList.add('still'); return; }
+  let tx=0, ty=0, cx=0, cy=0, raf=0, vis=true;
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es=>{ vis=es[0].isIntersecting; sc.classList.toggle('paused',!vis||document.hidden); }) : null;
+  if(io) io.observe(sc);
+  const onVis = () => sc.classList.toggle('paused', document.hidden||!vis);
+  const tick = () => { cx+=(tx-cx)*.08; cy+=(ty-cy)*.08; st.style.transform=`rotateX(${(6-cy).toFixed(2)}deg) rotateY(${(-14+cx).toFixed(2)}deg)`; raf = (Math.abs(tx-cx)+Math.abs(ty-cy)>.02) ? requestAnimationFrame(tick) : 0; };
+  const move = e => { if(e.pointerType==='touch') return; const nx=(e.clientX/innerWidth-.5), ny=(e.clientY/innerHeight-.5); tx=nx*16; ty=ny*12; if(!raf) raf=requestAnimationFrame(tick); };
+  const leave = () => { tx=0; ty=0; if(!raf) raf=requestAnimationFrame(tick); };
+  addEventListener('pointermove',move,{passive:true}); document.addEventListener('mouseleave',leave); document.addEventListener('visibilitychange',onVis);
+  sceneCleanup = () => { removeEventListener('pointermove',move); document.removeEventListener('mouseleave',leave); document.removeEventListener('visibilitychange',onVis); if(io) io.disconnect(); cancelAnimationFrame(raf); };
+}
+
 /* ---------- views ---------- */
 async function viewHome(){
   setNav('home');
-  app.innerHTML = `<section class="hero"><h1>${esc(C.siteName)}</h1><p>${esc(C.tagline)}</p>
-    <form class="searchbar" id="hs"><input type="search" id="hq" placeholder="Бичиг баримтыг гарчиг, тайлбараар хайх…" aria-label="Хайх"><button class="btn" style="background:var(--gold);color:#1b2433">Хайх</button></form></section>
+  app.innerHTML = `<section class="hero"><div class="hero-txt"><h1>${esc(C.siteName)}</h1><p>${esc(C.tagline)}</p>
+    <form class="searchbar" id="hs"><input type="search" id="hq" placeholder="Бичиг баримтыг гарчиг, тайлбараар хайх…" aria-label="Хайх"><button class="btn gold">Хайх</button></form></div>${heroScene()}</section>
     <div id="hc"><div class="loading">Ачаалж байна…</div></div>`;
   $('#hs').onsubmit = e => { e.preventDefault(); location.hash = '#/files?q='+encodeURIComponent($('#hq').value.trim()); };
   const [cats, all, recent, news] = await Promise.all([
@@ -59,6 +88,7 @@ async function viewHome(){
     sb.from('news').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(3)
   ]);
   if(all.error||recent.error||news.error) throw (all.error||recent.error||news.error);
+  initScene();
   const cnt = {}; all.data.forEach(r=>cnt[r.category_id]=(cnt[r.category_id]||0)+1);
   const cm = catMap(cats);
   $('#hc').innerHTML = `
@@ -178,21 +208,25 @@ async function viewNews(id){
 /* ---------- auth + admin ---------- */
 function viewLogin(msg){
   setNav('admin');
-  app.innerHTML = `<form class="card login" id="lf"><h1>Ажилтан нэвтрэх</h1><p class="meta">Зөвхөн эрх бүхий ажилтан нэвтэрнэ.</p>
-   <label for="em">Имэйл</label><input id="em" type="email" autocomplete="username" required>
+  app.innerHTML = `<form class="card login" id="lf"><h1>Нэвтрэх</h1><p class="meta">Бүртгэлтэй хэрэглэгч нэвтэрч файл байршуулна.</p>
+   <label for="em">Нэвтрэх нэр</label><input id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
    <label for="pw">Нууц үг</label><input id="pw" type="password" autocomplete="current-password" required>
    <div class="err" id="le">${esc(msg||'')}</div><button class="btn" id="lb">Нэвтрэх</button></form>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); $('#lb').disabled=true; $('#le').textContent='';
-    const {error} = await sb.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#pw').value});
-    if(error){ $('#le').textContent='Имэйл эсвэл нууц үг буруу байна.'; $('#lb').disabled=false; return; }
+    const {error} = await sb.auth.signInWithPassword({email:toEmail($('#em').value), password:$('#pw').value});
+    if(error){ $('#le').textContent='Нэвтрэх нэр эсвэл нууц үг буруу байна.'; $('#lb').disabled=false; return; }
     location.hash = '#/admin';
   };
 }
 async function viewAdmin(tab){
   setNav('admin');
   if(!session) return viewLogin();
-  if(!isStaff()){ app.innerHTML = '<div class="card login"><h1>Эрх хүрэлцэхгүй</h1><p>Таны бүртгэл ажилтны эрхгүй байна. Администратортай холбогдоно уу.</p></div>'; return; }
+  if(!isStaff()){ app.innerHTML = '<div class="card login"><h1>Эрх хүрэлцэхгүй</h1><p>Таны бүртгэл файл байршуулах эрхгүй байна. Администратортай холбогдоно уу.</p></div>'; return; }
+  if(!isAdmin()){
+    app.innerHTML = `<h1>Файл байршуулах</h1><p class="meta">Сайн байна уу, ${esc(dispName())}. Та файл байршуулах, татаж авах эрхтэй.</p><div id="ad"></div>`;
+    return adminFiles($('#ad'));
+  }
   tab = tab||'files';
   app.innerHTML = `<h1>Удирдлагын самбар</h1><div class="atabs">${[['files','Файлууд'],['news','Мэдээ'],['categories','Ангилал']].map(([k,l])=>`<a class="${tab===k?'on':''}" href="#/admin/${k}">${l}</a>`).join('')}</div><div id="ad"></div>`;
   const ad = $('#ad');
@@ -204,7 +238,7 @@ async function adminFiles(ad){
   const {data,error} = await sb.from('files').select('*').order('created_at',{ascending:false}).limit(500); if(error) throw error;
   ad.innerHTML = `<div class="card" id="ff"></div><h2 style="margin-top:1.5rem">Байршуулсан файлууд (${data.length})</h2>
    <div class="tw"><table class="t"><tr><th>Гарчиг</th><th>Ангилал</th><th>Төрөл</th><th>Огноо</th><th></th></tr>
-   ${data.map(f=>`<tr><td><a href="#/file/${f.id}">${esc(f.title)}</a></td><td>${esc(cm[f.category_id]||'—')}</td><td>${esc(f.ext.toUpperCase())}</td><td>${fmtDate(f.created_at)}</td><td style="white-space:nowrap"><button class="btn sm sec" data-e="${f.id}">Засах</button> <button class="btn sm danger" data-d="${f.id}">Устгах</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Файл алга</td></tr>'}</table></div>`;
+   ${data.map(f=>`<tr><td><a href="#/file/${f.id}">${esc(f.title)}</a></td><td>${esc(cm[f.category_id]||'—')}</td><td>${esc(f.ext.toUpperCase())}</td><td>${fmtDate(f.created_at)}</td><td style="white-space:nowrap"><a class="btn sm sec" href="${esc(pubUrl(f,true))}">Татах</a>${isAdmin()?` <button class="btn sm sec" data-e="${f.id}">Засах</button> <button class="btn sm danger" data-d="${f.id}">Устгах</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Файл алга</td></tr>'}</table></div>`;
   const byId = Object.fromEntries(data.map(f=>[f.id,f]));
   function form(f){
     const ff=$('#ff');
@@ -294,6 +328,7 @@ async function adminCats(ad){
 let navSeq = 0;
 async function route(){
   const seq = ++navSeq;
+  if(sceneCleanup){ sceneCleanup(); sceneCleanup=null; }
   $('#nav').classList.remove('open'); $('#burger').setAttribute('aria-expanded','false');
   const {parts,q} = parseHash();
   app.innerHTML = '<div class="loading">Ачаалж байна…</div>';
