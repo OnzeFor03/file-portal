@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бичиг баримтын сан</title>
+<meta name="description" content="Албан ёсны бичиг баримт, маягт, мэдээ мэдээллийн нэгдсэн сан">
+<meta name="theme-color" content="#12315a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Үндсэн агуулга руу очих</a>
+<header class="site-header">
+  <div class="wrap header-in">
+    <a class="brand" href="#/" aria-label="Нүүр хуудас">
+      <svg class="emblem" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#fff" stroke="#c8a24a" stroke-width="2"/><path d="M15 12h14l6 6v18H15z" fill="#12315a"/><path d="M29 12v6h6" fill="#1b5fa8"/><path d="M19 24h12M19 29h12M19 34h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="brand-text"><b id="brandName"></b><small>Албан ёсны вэбсайт</small></span>
+    </a>
+    <button class="burger" id="burger" aria-label="Цэс" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="nav" id="nav" aria-label="Үндсэн цэс">
+      <a href="#/" data-nav="home">Нүүр</a>
+      <a href="#/files" data-nav="files">Бичиг баримт</a>
+      <a href="#/news" data-nav="news">Мэдээ, зарлал</a>
+      <a href="#/admin" data-nav="admin" id="navAdmin" class="nav-staff">Нэвтрэх</a>
+      <a href="#" id="navLogout" class="nav-staff" hidden>Гарах</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="wrap" tabindex="-1"><div class="loading">Ачаалж байна…</div></main>
+<footer class="site-footer">
+  <div class="wrap foot-in">
+    <div><b id="footName"></b><p id="footContact"></p></div>
+    <div class="foot-r">© <span id="year"></span> Бүх эрх хуулиар хамгаалагдсан.</div>
+  </div>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:2rem">Энэ сайтыг үзэхийн тулд JavaScript идэвхжүүлнэ үү.</p></noscript>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
