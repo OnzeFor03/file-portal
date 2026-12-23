@@ -168,8 +168,6 @@ async function viewHome(){
      <a class="qa qa-pm" href="#/intake?new=1"><span class="qa-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="qa-t"><b>Санал хүсэлт бүртгэх</b><small>Утсаар болон мэйлээр ирсэн санал, хүсэлтийг бүртгэнэ</small></span><span class="qa-go" aria-hidden="true">→</span></a>
    </div>
    <h2 class="sec-h">Файлын төрлөөр</h2><div class="grid cats kinds">${KINDS.map(k=>`<a href="#/files?t=${encodeURIComponent(k)}" class="${KIND_CLASS[k]}"><span class="kind-ic" aria-hidden="true">${KIND_ICON[k]}</span><span class="kind-n">${esc(k)}</span><span class="kind-c">${kcnt[k]||0}</span></a>`).join('')}</div>
-   <div class="row sec-h"><h2>Сүүлд нэмэгдсэн файлууд</h2><a class="more" href="#/files">Бүгдийг харах →</a></div>
-   <div class="flist">${recent.data.map(f=>fileCard(f,cm)).join('')||'<p class="empty card">Одоогоор файл байхгүй байна.</p>'}</div>
    ${pmRows.length ? `<div class="row sec-h"><h2>Сүүлд бүртгэсэн санал хүсэлт</h2><a class="more" href="#/intake">Бүгдийг харах →</a></div><div class="flist pm-mini">${pmRows.slice(0,3).map(pmCard).join('')}</div>` : ''}`;
   countUp($('#hc'));
 }
