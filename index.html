@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Цахим ур чадвар, олон нийттэй харилцах газар</title>
 <meta name="description" content="Нэгдсэн ажлын сан: файл, утас болон мэйлээр ирсэн санал хүсэлтийн бүртгэл">
-<meta name="theme-color" content="#263774">
+<meta name="theme-color" content="#f5f7fb">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Үндсэн агуулга руу очих</a>
-<header class="site-header">
+<header class="site-header" id="siteHeader">
   <div class="wrap header-in">
     <a class="brand" href="#/" aria-label="Нүүр хуудас">
       <img class="emblem" src="assets/emblem.svg" width="44" height="44" alt="">
@@ -22,7 +22,8 @@
       <a href="#/" data-nav="home">Нүүр</a>
       <a href="#/files" data-nav="files">Файлын сан</a>
       <a href="#/intake" data-nav="intake">Утас болон Мэйл <span class="nav-cnt" id="pmCount" hidden></span></a>
-      <a href="#/news" data-nav="news">Мэдээ, зарлал</a>
+      <span class="nav-ind" id="navInd" aria-hidden="true"></span>
+      <a href="#/files?upload=1" class="nav-cta" id="navUpload"><span aria-hidden="true">⬆</span> Файл оруулах</a>
       <a href="#/admin" data-nav="admin" id="navAdmin" class="nav-staff">Нэвтрэх</a>
       <span id="navUser" class="nav-user" hidden></span>
       <a href="#" id="navLogout" class="nav-staff" hidden>Гарах</a>
@@ -32,11 +33,11 @@
 <main id="main" class="wrap" tabindex="-1"><div class="loading">Ачаалж байна…</div></main>
 <footer class="site-footer">
   <div class="wrap foot-in">
-    <div class="foot-l"><img class="foot-logo" src="assets/logo.svg" width="260" height="70" alt="Төрийн цахим үйлчилгээний зохицуулалтын газар" loading="lazy"><b id="footName"></b><p id="footContact"></p></div>
+    <div class="foot-l"><div class="foot-brand"><img class="foot-emblem" src="assets/emblem.svg" width="40" height="40" alt="Төрийн цахим үйлчилгээний зохицуулалтын газар" loading="lazy"><div><b id="footName"></b><span class="foot-org">Төрийн цахим үйлчилгээний зохицуулалтын газар</span></div></div><p id="footContact"></p></div>
     <div class="foot-r">© <span id="year"></span> Бүх эрх хуулиар хамгаалагдсан.</div>
   </div>
 </footer>
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="toast" class="toast-host" role="status" aria-live="polite"></div>
 <noscript><p style="padding:2rem">Энэ сайтыг үзэхийн тулд JavaScript идэвхжүүлнэ үү.</p></noscript>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>

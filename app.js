@@ -16,9 +16,28 @@ const dispName = () => { const u=session?.user; return (u?.user_metadata?.full_n
 const toEmail = v => { v=v.trim(); return v.includes('@') ? v : v.toLowerCase()+'@'+C.loginDomain; };
 const pubUrl = (f, dl) => sb.storage.from(C.bucket).getPublicUrl(f.storage_path, dl ? {download: f.original_name} : undefined).data.publicUrl;
 
-function toast(msg, bad){ const t=$('#toast'); t.textContent=msg; t.className='toast show'+(bad?' bad':''); clearTimeout(toast.t); toast.t=setTimeout(()=>t.className='toast',3500); }
+const ICO = {
+  ok:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  bad:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6"/><path d="M12 17h.01"/></svg>',
+  info:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>'
+};
+function toast(msg, bad, kind){
+  const host = $('#toast'); if(!host) return;
+  const el = document.createElement('div');
+  el.className = 'toast-i ' + (bad ? 'bad' : (kind || 'ok'));
+  el.innerHTML = '<span class="toast-ic" aria-hidden="true">' + (bad ? ICO.bad : ICO[kind||'ok']) + '</span><span class="toast-m"></span><button type="button" class="toast-x" aria-label="Хаах">×</button>';
+  $('.toast-m', el).textContent = msg;
+  const close = () => { if(el.classList.contains('out')) return; el.classList.add('out'); setTimeout(()=>el.remove(), 320); };
+  $('.toast-x', el).onclick = close;
+  host.appendChild(el);
+  while(host.children.length > 4) host.firstChild.remove();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('in')));
+  setTimeout(close, bad ? 5000 : 3600);
+}
 function loadScript(src){ return new Promise((res,rej)=>{ if(loadScript[src]) return res(); const s=document.createElement('script'); s.src=src; s.onload=()=>{loadScript[src]=1;res();}; s.onerror=()=>rej(new Error('load '+src)); document.head.appendChild(s); }); }
 const badge = ext => `<div class="badge ft-${esc(ext)}">${esc(ext.toUpperCase())}</div>`;
+const skCards = (n=3) => '<div class="flist" aria-hidden="true">' + Array.from({length:n}, () => '<div class="card sk-card"><i class="sk sk-badge"></i><div class="sk-body"><i class="sk sk-l w60"></i><i class="sk sk-l w40"></i><i class="sk sk-l w80"></i></div></div>').join('') + '</div>';
+const skeletonPage = () => '<div class="sk-head" aria-hidden="true"><i class="sk sk-l w30 big"></i><i class="sk sk-l w50"></i></div>' + skCards(4);
 
 /* ---------- v3: автомат ангилал (өргөтгөлөөр) ---------- */
 const KINDS = ['Word','Excel','PDF','PowerPoint','Зураг','Бусад'];
@@ -55,12 +74,23 @@ function parseHash(){
   const [path, qs] = h.split('?');
   return { parts: path.split('/').filter(Boolean), q: new URLSearchParams(qs||'') };
 }
-function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===k)); }
+function setNav(k){ document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('on',a.dataset.nav===k)); moveNavInd(); }
+function moveNavInd(){
+  const nav = $('#nav'), ind = $('#navInd'); if(!nav || !ind) return;
+  const on = nav.querySelector('a.on[data-nav]');
+  if(!on || getComputedStyle(nav).flexDirection === 'column' || !on.offsetWidth){ ind.style.opacity = '0'; return; }
+  ind.style.opacity = '1'; ind.style.width = on.offsetWidth + 'px'; ind.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+}
+window.addEventListener('resize', () => moveNavInd());
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>moveNavInd());
+setTimeout(moveNavInd, 300);
 function updateAuthUI(){
   $('#navAdmin').textContent = !session ? 'Нэвтрэх' : isAdmin() ? 'Удирдлага' : 'Файл оруулах';
   $('#navLogout').hidden = !session;
+  moveNavInd();
   const nu = $('#navUser'); nu.hidden = !session; nu.textContent = session ? 'Сайн байна уу, '+myName() : '';
   if(session && !isAdmin()) $('#navAdmin').textContent = 'Файл оруулах';
+  $('#navAdmin').hidden = !!session && !isAdmin();   // v4: team members use the primary «Файл оруулах» button
 }
 
 /* ---------- shared renders ---------- */
@@ -72,12 +102,7 @@ function fileCard(f, cats){
     <h3><a href="#/file/${f.id}">${esc(f.title)}</a></h3>
     <div class="meta">${kindPill(kind)}${topical?' · '+esc(topical):''} · ${fmtDate(f.created_at)}${f.size_bytes?' · '+fmtSize(f.size_bytes):''}${f.uploader_name?' · <span class="who">Оруулсан: '+esc(f.uploader_name)+'</span>':''}</div>
     ${f.description?`<p class="desc">${esc(f.description.length>180?f.description.slice(0,180)+'…':f.description)}</p>`:''}
-    <div class="acts"><a class="btn sm" href="#/file/${f.id}">Урьдчилан үзэх</a><a class="btn sm sec" href="${esc(pubUrl(f,true))}">Татаж авах</a></div></div></article>`;
-}
-function newsCard(n, full){
-  return `<article class="card news-i">${n.pinned?'<span class="pin">★ Чухал</span>':''}<h3><a href="#/news/${n.id}">${esc(n.title)}</a></h3>
-  <div class="meta">${fmtDate(n.created_at)}</div>
-  <p class="${full?'prose':'desc'}">${esc(full?n.body:(n.body.length>200?n.body.slice(0,200)+'…':n.body))}</p></article>`;
+    <div class="acts"><a class="btn sm" href="#/file/${f.id}" data-pv="${f.id}">Урьдчилан үзэх</a><a class="btn sm sec" href="${esc(pubUrl(f,true))}">Татаж авах</a></div></div></article>`;
 }
 async function getCats(){ const {data,error}=await sb.from('categories').select('*').order('sort_order').order('name'); if(error) throw error; return data; }
 const catMap = cats => Object.fromEntries(cats.map(c=>[c.id,c.name]));
@@ -107,72 +132,127 @@ function initScene(){
 }
 
 /* ---------- views ---------- */
+const KIND_ICON = {'Word':'W','Excel':'X','PDF':'P','PowerPoint':'S','Зураг':'▧','Бусад':'⋯'};
 async function viewHome(){
   setNav('home');
-  app.innerHTML = `<section class="hero"><div class="hero-txt"><h1>${esc(C.siteName)}</h1><p>${esc(C.tagline)}</p>
-    <div class="hero-links"><a class="btn gold" href="#/files">Файлын сан</a><a class="btn ghost" href="#/intake">Утас болон Мэйл</a></div>
-    <form class="searchbar" id="hs"><input type="search" id="hq" placeholder="Файлыг гарчиг, тайлбараар хайх…" aria-label="Хайх"><button class="btn gold">Хайх</button></form></div>${heroScene()}</section>
-    <div id="hc"><div class="loading">Ачаалж байна…</div></div>`;
+  app.innerHTML = `<section class="hero"><div class="hero-txt"><span class="eyebrow">Төрийн цахим үйлчилгээний зохицуулалтын газар</span><h1>${esc(C.siteName)}</h1><p>${esc(C.tagline)}</p>
+    <div class="hero-links"><a class="btn primary" href="#/files?upload=1">⬆ Файл оруулах</a><a class="btn soft" href="#/intake?new=1">✎ Санал хүсэлт бүртгэх</a></div>
+    <form class="searchbar has-clear" id="hs"><span class="s-ico" aria-hidden="true">⌕</span><input type="search" id="hq" placeholder="Файлыг гарчиг, нэр, оруулсан хүнээр хайх…" aria-label="Хайх" autocomplete="off"><button type="button" class="s-clear" aria-label="Хайлтыг цэвэрлэх" hidden>×</button><button class="btn primary">Хайх</button></form></div>${heroScene()}</section>
+    <div id="hc"><div class="stats" aria-hidden="true">${Array.from({length:4},()=>'<div class="stat sk-stat"><i class="sk sk-l w40"></i><i class="sk sk-l w30 big"></i></div>').join('')}</div>${skCards(3)}</div>`;
   $('#hs').onsubmit = e => { e.preventDefault(); location.hash = '#/files?q='+encodeURIComponent($('#hq').value.trim()); };
-  const [cats, all, recent, news] = await Promise.all([
+  bindClear($('#hs'));
+  const [cats, all, recent, pm] = await Promise.all([
     getCats(),
     sb.from('files').select('category_id,ext').limit(10000),
     sb.from('files').select('*').order('created_at',{ascending:false}).limit(6),
-    sb.from('news').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(3)
+    sb.from('phone_mail_entries').select('channel,entry_date,sender,content,created_at').order('entry_date',{ascending:false}).order('created_at',{ascending:false}).limit(10000)
   ]);
-  if(all.error||recent.error||news.error) throw (all.error||recent.error||news.error);
+  if(all.error||recent.error) throw (all.error||recent.error);
+  if(!$('#hc')) return;
   initScene();
-  const cnt = {}; all.data.forEach(r=>cnt[r.category_id]=(cnt[r.category_id]||0)+1);
   const kcnt = {}; all.data.forEach(r=>{ const k=kindOf(r.ext); kcnt[k]=(kcnt[k]||0)+1; });
+  const pmRows = pm.error ? [] : pm.data;
+  const pc = {phone:0,email:0}; pmRows.forEach(r=>{ pc[r.channel]=(pc[r.channel]||0)+1; });
   const cm = catMap(cats);
+  const top = KINDS.filter(k=>kcnt[k]).sort((a,b)=>kcnt[b]-kcnt[a]).slice(0,2);
+  while(top.length<2){ const n = KINDS.find(k=>!top.includes(k)); top.push(n); }
+  const stat = (href, cls, label, val, sub) => `<a class="stat ${cls}" href="${href}"><span class="stat-l">${label}</span><b class="stat-v" data-to="${val}">0</b><span class="stat-s">${sub}</span><span class="stat-go" aria-hidden="true">→</span></a>`;
   $('#hc').innerHTML = `
-   <h2>Файлын төрлөөр</h2><div class="grid cats kinds">${KINDS.map(k=>`<a href="#/files?t=${encodeURIComponent(k)}" class="${KIND_CLASS[k]}">${esc(k)}<span>${kcnt[k]||0}</span></a>`).join('')}</div>
-   <div class="row" style="margin-top:1.5rem"><h2>Сүүлд нэмэгдсэн файлууд</h2><a href="#/files">Бүгдийг харах →</a></div>
-   <div class="flist">${recent.data.map(f=>fileCard(f,cm)).join('')||'<p class="empty">Одоогоор файл байхгүй байна.</p>'}</div>
-   <div class="row" style="margin-top:1.5rem"><h2>Мэдээ, зарлал</h2><a href="#/news">Бүгдийг харах →</a></div>
-   <div class="grid">${news.data.map(n=>newsCard(n)).join('')||'<p class="empty">Мэдээ алга.</p>'}</div>`;
+   <div class="stats">
+     ${stat('#/files','st-all','Нийт файл',all.data.length,'Файлын сан руу')}
+     ${top.map(k=>stat('#/files?t='+encodeURIComponent(k),'st-'+KIND_CLASS[k].slice(2),esc(k)+' файл',kcnt[k]||0,'Шүүж харах')).join('')}
+     ${stat('#/intake','st-pm','Утас болон Мэйл',pmRows.length,'Утас '+pc.phone+' · Мэйл '+pc.email)}
+   </div>
+   <div class="quick">
+     <a class="qa qa-up" href="#/files?upload=1"><span class="qa-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6.5 9.5L12 4l5.5 5.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span><span class="qa-t"><b>Файл оруулах</b><small>Чирж оруулахад өргөтгөлөөрөө автоматаар ангилагдана</small></span><span class="qa-go" aria-hidden="true">→</span></a>
+     <a class="qa qa-pm" href="#/intake?new=1"><span class="qa-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span class="qa-t"><b>Санал хүсэлт бүртгэх</b><small>Утсаар болон мэйлээр ирсэн санал, хүсэлтийг бүртгэнэ</small></span><span class="qa-go" aria-hidden="true">→</span></a>
+   </div>
+   <h2 class="sec-h">Файлын төрлөөр</h2><div class="grid cats kinds">${KINDS.map(k=>`<a href="#/files?t=${encodeURIComponent(k)}" class="${KIND_CLASS[k]}"><span class="kind-ic" aria-hidden="true">${KIND_ICON[k]}</span><span class="kind-n">${esc(k)}</span><span class="kind-c">${kcnt[k]||0}</span></a>`).join('')}</div>
+   <div class="row sec-h"><h2>Сүүлд нэмэгдсэн файлууд</h2><a class="more" href="#/files">Бүгдийг харах →</a></div>
+   <div class="flist">${recent.data.map(f=>fileCard(f,cm)).join('')||'<p class="empty card">Одоогоор файл байхгүй байна.</p>'}</div>
+   ${pmRows.length ? `<div class="row sec-h"><h2>Сүүлд бүртгэсэн санал хүсэлт</h2><a class="more" href="#/intake">Бүгдийг харах →</a></div><div class="flist pm-mini">${pmRows.slice(0,3).map(pmCard).join('')}</div>` : ''}`;
+  countUp($('#hc'));
+}
+function countUp(root){
+  const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.querySelectorAll('.stat-v').forEach(el => {
+    const to = +el.dataset.to || 0;
+    if(rm || to === 0){ el.textContent = to; return; }
+    const t0 = performance.now(), dur = 700;
+    const step = t => { const p = Math.min(1,(t-t0)/dur), e = 1-Math.pow(1-p,3); el.textContent = Math.round(to*e); if(p<1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+function bindClear(form){
+  const inp = $('input[type=search]', form), x = $('.s-clear', form); if(!inp || !x) return;
+  const sync = () => { x.hidden = !inp.value; };
+  inp.addEventListener('input', sync); sync();
+  x.onclick = () => { inp.value = ''; sync(); inp.dispatchEvent(new Event('input')); inp.focus(); };
+}
+function liveSearch(form, run){
+  const inp = $('input[type=search]', form); let t = 0;
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => run(inp.value.trim()), 220); });
+  form.onsubmit = e => { e.preventDefault(); clearTimeout(t); run(inp.value.trim()); };
 }
 
 async function viewFiles(q, seq=navSeq){
   setNav('files');
-  const term = (q.get('q')||'').trim(), kind = KINDS.includes(q.get('t')) ? q.get('t') : '', oldCat = q.get('cat')||'', page = Math.max(1, parseInt(q.get('p')||'1',10)||1);
+  let term = (q.get('q')||'').trim(), kind = KINDS.includes(q.get('t')) ? q.get('t') : '', oldCat = q.get('cat')||'';
+  let page = Math.max(1, parseInt(q.get('p')||'1',10)||1);
   const cats = await getCats(), cm = catMap(cats);
   if(seq !== navSeq) return;
+  const syncUrl = () => { const a=[]; if(kind) a.push('t='+encodeURIComponent(kind)); if(term) a.push('q='+encodeURIComponent(term)); if(oldCat) a.push('cat='+oldCat); if(page>1) a.push('p='+page); history.replaceState(null, '', location.pathname + location.search + '#/files'+(a.length?'?'+a.join('&'):'')); };
   const link = (k, p) => { const a=[]; if(k) a.push('t='+encodeURIComponent(k)); if(term) a.push('q='+encodeURIComponent(term)); if(oldCat) a.push('cat='+oldCat); if(p&&p>1) a.push('p='+p); return '#/files'+(a.length?'?'+a.join('&'):''); };
   app.innerHTML = '<div class="page-h"><div><h1>Файлын сан</h1><p class="meta">Оруулсан файлууд өргөтгөлөөрөө автоматаар ангилагдана.</p></div>'
-    + (isStaff()?'<a class="btn gold" href="#uploadBox" id="goUp">⬆ Файл оруулах</a>':'<a class="btn sec" href="#/admin">Нэвтэрч файл оруулах</a>') + '</div>'
+    + (isStaff()?'<a class="btn primary" href="#/files" id="goUp">⬆ Файл оруулах</a>':'<a class="btn soft" href="#/admin">Нэвтэрч файл оруулах</a>') + '</div>'
    + '<div id="uploadBox"></div>'
-   + '<form class="searchbar" id="fs"><input type="search" id="fq" value="' + esc(term) + '" placeholder="Гарчиг, файлын нэр, оруулсан хүнээр хайх…" aria-label="Хайх"><button class="btn">Хайх</button></form>'
-   + '<div class="chips" id="kchips" aria-label="Ангилал"><a class="chip ' + (kind?'':'on') + '" href="' + link('') + '">Бүгд <b class="cnt" data-k="">·</b></a>' + KINDS.map(k=>'<a class="chip ' + (kind===k?'on':'') + '" href="' + link(k) + '">' + esc(k) + ' <b class="cnt" data-k="' + esc(k) + '">·</b></a>').join('') + '</div>'
+   + '<form class="searchbar has-clear" id="fs" role="search"><span class="s-ico" aria-hidden="true">⌕</span><input type="search" id="fq" value="' + esc(term) + '" placeholder="Гарчиг, файлын нэр, оруулсан хүнээр хайх…" aria-label="Хайх" autocomplete="off"><button type="button" class="s-clear" aria-label="Хайлтыг цэвэрлэх" hidden>×</button></form>'
+   + '<div class="chips" id="kchips" aria-label="Ангилал"><a class="chip ' + (kind?'':'on') + '" data-k="" href="' + link('') + '">Бүгд <b class="cnt" data-k="">·</b></a>' + KINDS.map(k=>'<a class="chip ' + (kind===k?'on':'') + ' c-' + KIND_CLASS[k] + '" data-k="' + esc(k) + '" href="' + link(k) + '">' + esc(k) + ' <b class="cnt" data-k="' + esc(k) + '">·</b></a>').join('') + '</div>'
    + (oldCat&&cm[oldCat]?'<p class="meta">Хуучин ангиллаар шүүсэн: <b>' + esc(cm[oldCat]) + '</b> · <a href="#/files">Шүүлтүүрийг арилгах</a></p>':'')
-   + '<div id="fl"><div class="loading">Ачаалж байна…</div></div>';
+   + '<div id="fl">' + skCards(4) + '</div>';
   if(isStaff()) mountUploader($('#uploadBox'));
-  const gu = $('#goUp'); if(gu) gu.onclick = e => { e.preventDefault(); $('#uploadBox').scrollIntoView({behavior:'smooth', block:'start'}); };
-  $('#fs').onsubmit = e => { e.preventDefault(); const v=$('#fq').value.trim(); const a=[]; if(kind) a.push('t='+encodeURIComponent(kind)); if(v) a.push('q='+encodeURIComponent(v)); if(oldCat) a.push('cat='+oldCat); location.hash = '#/files'+(a.length?'?'+a.join('&'):''); };
+  const gu = $('#goUp'); if(gu) gu.onclick = e => { e.preventDefault(); const ub=$('#uploadBox'); ub.scrollIntoView({behavior:'smooth', block:'start'}); const d=$('#drop'); if(d){ d.classList.remove('pulse'); void d.offsetWidth; d.classList.add('pulse'); setTimeout(()=>d.focus({preventScroll:true}), 450); } };
+  if(q.get('upload')==='1'){ setTimeout(()=>{ if(isStaff()) gu && gu.onclick({preventDefault(){}}); else location.hash = '#/admin'; }, 250); }
+  bindClear($('#fs'));
+  liveSearch($('#fs'), v => { if(v===term) return; term = v; page = 1; syncUrl(); refresh(); });
+  $('#kchips').onclick = e => { const c = e.target.closest('.chip'); if(!c) return; e.preventDefault(); kind = c.dataset.k || ''; page = 1; syncUrl(); refresh(); };
+  const markChips = () => document.querySelectorAll('#kchips .chip').forEach(c => c.classList.toggle('on', (c.dataset.k||'') === kind));
 
-  const safe = term.replace(/[%,()*\\"':;]/g,' ').trim();
-  const applyFilters = qb => {
-    if(oldCat) qb = qb.eq('category_id', oldCat);
-    if(safe) qb = qb.or('title.ilike.%'+safe+'%,description.ilike.%'+safe+'%,original_name.ilike.%'+safe+'%,uploader_name.ilike.%'+safe+'%');
-    return qb;
-  };
-  const applyKind = qb => {
-    if(!kind) return qb;
-    if(kind==='Бусад') return qb.not('ext','in','('+ALL_KNOWN.join(',')+')');
-    return qb.in('ext', KIND_EXTS[kind]);
-  };
-  const qb = applyKind(applyFilters(sb.from('files').select('*',{count:'exact'}))).order('created_at',{ascending:false}).range((page-1)*C.pageSize, page*C.pageSize-1);
-  const [{data,error,count}, allr] = await Promise.all([qb, applyFilters(sb.from('files').select('ext').limit(10000))]);
-  if(error) throw error;
-  if(seq !== navSeq || !$('#fl')) return;
-  if(!allr.error){
-    const c = {}; let tot = 0; allr.data.forEach(r=>{ const k=kindOf(r.ext); c[k]=(c[k]||0)+1; tot++; });
-    document.querySelectorAll('#kchips .cnt').forEach(b=>{ const k=b.dataset.k; b.textContent = k ? (c[k]||0) : tot; });
+  let listSeq = 0;
+  async function refresh(initial){
+    const my = ++listSeq;
+    const fl = $('#fl'); if(!fl) return;
+    if(!initial) fl.classList.add('busy');
+    const safe = term.replace(/[%,()*\\"':;]/g,' ').trim();
+    const applyFilters = qb => {
+      if(oldCat) qb = qb.eq('category_id', oldCat);
+      if(safe) qb = qb.or('title.ilike.%'+safe+'%,description.ilike.%'+safe+'%,original_name.ilike.%'+safe+'%,uploader_name.ilike.%'+safe+'%');
+      return qb;
+    };
+    const applyKind = qb => {
+      if(!kind) return qb;
+      if(kind==='Бусад') return qb.not('ext','in','('+ALL_KNOWN.join(',')+')');
+      return qb.in('ext', KIND_EXTS[kind]);
+    };
+    const qb = applyKind(applyFilters(sb.from('files').select('*',{count:'exact'}))).order('created_at',{ascending:false}).range((page-1)*C.pageSize, page*C.pageSize-1);
+    const [{data,error,count}, allr] = await Promise.all([qb, applyFilters(sb.from('files').select('ext').limit(10000))]);
+    if(my !== listSeq || seq !== navSeq || !$('#fl')) return;
+    if(error){ $('#fl').innerHTML = '<div class="empty card">Алдаа гарлаа. Дахин оролдоно уу.</div>'; return; }
+    if(!allr.error){
+      const c = {}; let tot = 0; allr.data.forEach(r=>{ const k=kindOf(r.ext); c[k]=(c[k]||0)+1; tot++; });
+      document.querySelectorAll('#kchips .cnt').forEach(b=>{ const k=b.dataset.k; const v = k ? (c[k]||0) : tot; if(b.textContent !== String(v)){ b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } });
+    }
+    markChips();
+    const pages = Math.max(1, Math.ceil((count||0)/C.pageSize));
+    $('#fl').classList.remove('busy');
+    $('#fl').innerHTML = '<p class="meta res-count">' + (count||0) + ' файл олдлоо' + (kind?' · '+esc(kind):'') + (term?' · «'+esc(term)+'»':'') + '</p><div class="flist list-anim">' + (data.map(f=>fileCard(f,cm)).join('')||('<div class="empty card">' + (term||kind||oldCat?'Хайлтад тохирох файл олдсонгүй.':'Одоогоор файл байхгүй байна.') + '</div>')) + '</div>'
+      + (pages>1?'<div class="pager">' + (page>1?'<a class="btn soft sm" href="' + link(kind,page-1) + '" data-pg="' + (page-1) + '">← Өмнөх</a>':'') + '<span>' + page + ' / ' + pages + '</span>' + (page<pages?'<a class="btn soft sm" href="' + link(kind,page+1) + '" data-pg="' + (page+1) + '">Дараах →</a>':'') + '</div>':'');
   }
-  const pages = Math.max(1, Math.ceil((count||0)/C.pageSize));
-  $('#fl').innerHTML = '<p class="meta">' + (count||0) + ' файл олдлоо' + (kind?' · '+esc(kind):'') + '</p><div class="flist">' + (data.map(f=>fileCard(f,cm)).join('')||('<div class="empty card">' + (term||kind||oldCat?'Хайлтад тохирох файл олдсонгүй.':'Одоогоор файл байхгүй байна.') + '</div>')) + '</div>'
-    + (pages>1?'<div class="pager">' + (page>1?'<a class="btn sec sm" href="' + link(kind,page-1) + '">← Өмнөх</a>':'') + '<span>' + page + ' / ' + pages + '</span>' + (page<pages?'<a class="btn sec sm" href="' + link(kind,page+1) + '">Дараах →</a>':'') + '</div>':'');
+  $('#fl').addEventListener('click', e => { const a = e.target.closest('[data-pg]'); if(!a) return; e.preventDefault(); page = +a.dataset.pg; syncUrl(); refresh(); window.scrollTo({top:0, behavior:'smooth'}); });
+  filesRefresh = () => refresh();
+  await refresh(true);
 }
+let filesRefresh = null;
 
 /* ---------- v3: файл оруулах (drag & drop, автомат ангилал) ---------- */
 function uploadWithProgress(path, file, onProg){
@@ -196,7 +276,7 @@ function mountUploader(box){
   box.innerHTML = '<section class="card uploader" aria-labelledby="upH">'
     + '<div class="up-head"><h2 id="upH">Файл оруулах</h2><span class="meta">Оруулж буй: <b>' + esc(myName()) + '</b></span></div>'
     + '<div class="drop" id="drop" tabindex="0" role="button" aria-label="Файл сонгох эсвэл чирж оруулах">'
-    + '<div class="drop-ico" aria-hidden="true">⬆</div>'
+    + '<div class="drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6.5 9.5L12 4l5.5 5.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>'
     + '<b>Файлаа энд чирж оруулах</b><span>эсвэл</span>'
     + '<span class="btn sm">Файл сонгох</span>'
     + '<small>Word, Excel, PDF, PowerPoint, зураг болон бусад төрлийн файл · нэг файл 50 MB хүртэл</small>'
@@ -225,6 +305,7 @@ function mountUploader(box){
         + '<div class="qacts"><button type="button" class="btn sm qup">Байршуулах</button><button type="button" class="btn sm sec qrm">Хасах</button></div>'
         + '</div>';
       queue.appendChild(li);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>li.classList.add('in')));
       const st = $('.qstatus', li), prog = $('.prog', li), up = $('.qup', li), rm = $('.qrm', li);
       rm.onclick = () => li.remove();
       if(file.size > 50*1024*1024){ st.textContent = 'Файл 50 MB-аас хэтэрсэн тул оруулах боломжгүй.'; st.className='qstatus bad'; up.disabled = true; }
@@ -264,20 +345,8 @@ function mountUploader(box){
   }
 }
 async function reloadFileList(){
-  const {parts, q} = parseHash(); if(parts[0] !== 'files') return;
-  const term = (q.get('q')||'').trim(), kind = KINDS.includes(q.get('t')) ? q.get('t') : '', oldCat = q.get('cat')||'';
-  if(!$('#fl')) return;
-  const cats = await getCats(), cm = catMap(cats);
-  const safe = term.replace(/[%,()*\\"':;]/g,' ').trim();
-  const applyFilters = qb => { if(oldCat) qb = qb.eq('category_id', oldCat); if(safe) qb = qb.or('title.ilike.%'+safe+'%,description.ilike.%'+safe+'%,original_name.ilike.%'+safe+'%,uploader_name.ilike.%'+safe+'%'); return qb; };
-  const applyKind = qb => { if(!kind) return qb; if(kind==='Бусад') return qb.not('ext','in','('+ALL_KNOWN.join(',')+')'); return qb.in('ext', KIND_EXTS[kind]); };
-  const [{data,error,count}, allr] = await Promise.all([
-    applyKind(applyFilters(sb.from('files').select('*',{count:'exact'}))).order('created_at',{ascending:false}).limit(C.pageSize),
-    applyFilters(sb.from('files').select('ext').limit(10000))
-  ]);
-  if(error || !$('#fl')) return;
-  if(!allr.error){ const c={}; let tot=0; allr.data.forEach(r=>{ const k=kindOf(r.ext); c[k]=(c[k]||0)+1; tot++; }); document.querySelectorAll('#kchips .cnt').forEach(b=>{ const k=b.dataset.k; b.textContent = k ? (c[k]||0) : tot; }); }
-  $('#fl').innerHTML = '<p class="meta">' + (count||0) + ' файл олдлоо' + (kind?' · '+esc(kind):'') + '</p><div class="flist">' + (data.map(f=>fileCard(f,cm)).join('')||'<div class="empty card">Файл олдсонгүй.</div>') + '</div>';
+  const {parts} = parseHash(); if(parts[0] !== 'files' || !$('#fl')) return;
+  if(filesRefresh) await filesRefresh();
 }
 
 async function viewFile(id){
@@ -359,18 +428,6 @@ async function previewXlsx(url, pv){
   show(0);
 }
 
-async function viewNewsList(){
-  setNav('news');
-  app.innerHTML = '<h1>Мэдээ, зарлал</h1><div id="nl"><div class="loading">Ачаалж байна…</div></div>';
-  const {data,error} = await sb.from('news').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false}).limit(100); if(error) throw error;
-  $('#nl').innerHTML = data.length ? `<div class="flist">${data.map(n=>newsCard(n)).join('')}</div>` : '<div class="empty card">Мэдээ алга.</div>';
-}
-async function viewNews(id){
-  setNav('news');
-  const {data:n,error} = await sb.from('news').select('*').eq('id',id).maybeSingle(); if(error) throw error;
-  app.innerHTML = n ? `<p><a href="#/news">← Мэдээ, зарлал</a></p>${newsCard(n,true).replace(/<h3>(.*?)<\/h3>/,'<h1 style="font-size:1.5rem">$1</h1>')}` : '<div class="empty card">Мэдээ олдсонгүй.</div>';
-}
-
 /* ---------- auth + admin ---------- */
 function viewLogin(msg){
   setNav('admin');
@@ -392,6 +449,7 @@ function viewLogin(msg){
         if(error){ $('#le').textContent = 'Хамт олны нууц үг буруу байна.'; $('#lb').disabled = false; return; }
         try { localStorage.setItem(NAME_KEY, nm); } catch(x){}
         updateAuthUI();
+        toast('Тавтай морил, ' + nm + '!');
         location.hash = '#/files';
       };
     } else {
@@ -405,6 +463,7 @@ function viewLogin(msg){
         e.preventDefault(); $('#lb').disabled=true; $('#le').textContent='';
         const {error} = await sb.auth.signInWithPassword({email:toEmail($('#em').value), password:$('#pw').value});
         if(error){ $('#le').textContent='Нэвтрэх нэр эсвэл нууц үг буруу байна.'; $('#lb').disabled=false; return; }
+        toast('Амжилттай нэвтэрлээ');
         location.hash = '#/admin';
       };
     }
@@ -417,9 +476,9 @@ async function viewAdmin(tab){
   if(!isStaff()){ app.innerHTML = '<div class="card login"><h1>Эрх хүрэлцэхгүй</h1><p>Таны бүртгэл файл оруулах эрхгүй байна. Администратортай холбогдоно уу.</p></div>'; return; }
   if(!isAdmin()){ location.replace('#/files'); return; }
   tab = tab||'files';
-  app.innerHTML = `<h1>Удирдлагын самбар</h1><div class="atabs">${[['files','Файлууд'],['news','Мэдээ'],['categories','Ангилал']].map(([k,l])=>`<a class="${tab===k?'on':''}" href="#/admin/${k}">${l}</a>`).join('')}</div><div id="ad"></div>`;
+  app.innerHTML = `<h1>Удирдлагын самбар</h1><div class="atabs">${[['files','Файлууд'],['categories','Ангилал']].map(([k,l])=>`<a class="${tab===k?'on':''}" href="#/admin/${k}">${l}</a>`).join('')}</div><div id="ad"></div>`;
   const ad = $('#ad');
-  if(tab==='files') await adminFiles(ad); else if(tab==='news') await adminNews(ad); else await adminCats(ad);
+  if(tab==='categories') await adminCats(ad); else await adminFiles(ad);
 }
 
 async function adminFiles(ad){
@@ -481,30 +540,6 @@ async function adminFiles(ad){
   });
 }
 
-async function adminNews(ad){
-  const {data,error} = await sb.from('news').select('*').order('created_at',{ascending:false}).limit(200); if(error) throw error;
-  ad.innerHTML = `<div class="card" id="nf"></div><h2 style="margin-top:1.5rem">Мэдээнүүд (${data.length})</h2><div class="tw"><table class="t"><tr><th>Гарчиг</th><th>Огноо</th><th></th></tr>
-   ${data.map(n=>`<tr><td>${n.pinned?'★ ':''}<a href="#/news/${n.id}">${esc(n.title)}</a></td><td>${fmtDate(n.created_at)}</td><td style="white-space:nowrap"><button class="btn sm sec" data-e="${n.id}">Засах</button> <button class="btn sm danger" data-d="${n.id}">Устгах</button></td></tr>`).join('')||'<tr><td colspan="3" class="empty">Мэдээ алга</td></tr>'}</table></div>`;
-  const byId = Object.fromEntries(data.map(n=>[n.id,n]));
-  function form(n){
-    $('#nf').innerHTML = `<h2 style="margin-top:0">${n?'Мэдээ засах':'Шинэ мэдээ нэмэх'}</h2><form id="f2">
-     <label for="n_t">Гарчиг *</label><input id="n_t" type="text" maxlength="200" required value="${esc(n?.title||'')}">
-     <label for="n_b">Агуулга *</label><textarea id="n_b" required style="min-height:160px">${esc(n?.body||'')}</textarea>
-     <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" id="n_p" ${n?.pinned?'checked':''}> Чухал мэдээ болгож дээр нь тогтоох</label>
-     <div class="err" id="ne"></div><button class="btn">${n?'Хадгалах':'Нийтлэх'}</button> ${n?'<button type="button" class="btn sec" id="nc">Болих</button>':''}</form>`;
-    if(n) $('#nc').onclick=()=>form(null);
-    $('#f2').onsubmit = async e => { e.preventDefault();
-      const row={title:$('#n_t').value.trim(), body:$('#n_b').value.trim(), pinned:$('#n_p').checked};
-      const {error:er} = n ? await sb.from('news').update(row).eq('id',n.id) : await sb.from('news').insert(row);
-      if(er) return $('#ne').textContent='Алдаа: '+er.message;
-      toast(n?'Хадгаллаа':'Нийтэллээ'); adminNews(ad); };
-  }
-  form(null);
-  ad.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{ form(byId[b.dataset.e]); scrollTo({top:0,behavior:'smooth'}); });
-  ad.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{ if(!confirm('Энэ мэдээг устгах уу?')) return;
-    const {error:er}=await sb.from('news').delete().eq('id',b.dataset.d); if(er) return toast(er.message,true); toast('Устгалаа'); adminNews(ad); });
-}
-
 async function adminCats(ad){
   const cats = await getCats();
   ad.innerHTML = `<div class="card"><h2 style="margin-top:0">Ангилал нэмэх</h2><form id="cf" class="searchbar"><input type="text" id="c_n" maxlength="80" placeholder="Ангиллын нэр" required><button class="btn">Нэмэх</button></form><div class="err" id="ce"></div></div>
@@ -519,45 +554,57 @@ async function adminCats(ad){
 const CH = { phone: {label:'Утас', icon:'📞'}, email: {label:'Мэйл', icon:'✉'} };
 async function viewIntake(q, seq=navSeq){
   setNav('intake');
-  const ch = ['phone','email'].includes(q.get('ch')) ? q.get('ch') : '';
-  const term = (q.get('q')||'').trim();
+  let ch = ['phone','email'].includes(q.get('ch')) ? q.get('ch') : '';
+  let term = (q.get('q')||'').trim();
+  const syncUrl = () => { const p=[]; if(ch) p.push('ch='+ch); if(term) p.push('q='+encodeURIComponent(term)); history.replaceState(null, '', location.pathname + location.search + '#/intake'+(p.length?'?'+p.join('&'):'')); };
   const link = c => { const p=[]; if(c) p.push('ch='+c); if(term) p.push('q='+encodeURIComponent(term)); return '#/intake'+(p.length?'?'+p.join('&'):''); };
   app.innerHTML = '<div class="page-h"><div><h1>Утас болон Мэйл</h1><p class="meta">Утсаар болон мэйлээр ирсэн санал хүсэлтийн бүртгэл.</p></div>'
-    + (isStaff() ? '<button class="btn gold" id="pmAdd">+ Бүртгэл нэмэх</button>' : '<a class="btn sec" href="#/admin">Нэвтэрч бүртгэл нэмэх</a>') + '</div>'
-    + '<div id="pmForm"></div>'
-    + '<form class="searchbar" id="pms"><input type="search" id="pmq" value="' + esc(term) + '" placeholder="Хэнээс, агуулга, бүртгэсэн хүнээр хайх…" aria-label="Хайх"><button class="btn">Хайх</button></form>'
-    + '<div class="chips" id="pmchips"><a class="chip ' + (ch?'':'on') + '" href="' + link('') + '">Бүгд <b class="cnt" data-c="">·</b></a>'
-    + '<a class="chip ' + (ch==='phone'?'on':'') + '" href="' + link('phone') + '">Утас <b class="cnt" data-c="phone">·</b></a>'
-    + '<a class="chip ' + (ch==='email'?'on':'') + '" href="' + link('email') + '">Мэйл <b class="cnt" data-c="email">·</b></a></div>'
-    + '<div id="pml"><div class="loading">Ачаалж байна…</div></div>';
-  $('#pms').onsubmit = e => { e.preventDefault(); const v=$('#pmq').value.trim(); const p=[]; if(ch) p.push('ch='+ch); if(v) p.push('q='+encodeURIComponent(v)); location.hash = '#/intake'+(p.length?'?'+p.join('&'):''); };
-  const add = $('#pmAdd');
-  if(add) add.onclick = () => { const box=$('#pmForm'); if(box.innerHTML){ box.innerHTML=''; return; } mountPmForm(box, () => viewIntake(parseHash().q)); };
-  if(isStaff() && q.get('new')==='1' && add) mountPmForm($('#pmForm'), () => viewIntake(parseHash().q));
+    + (isStaff() ? '<button class="btn primary" id="pmAdd">+ Бүртгэл нэмэх</button>' : '<a class="btn soft" href="#/admin">Нэвтэрч бүртгэл нэмэх</a>') + '</div>'
+    + '<form class="searchbar has-clear" id="pms" role="search"><span class="s-ico" aria-hidden="true">⌕</span><input type="search" id="pmq" value="' + esc(term) + '" placeholder="Хэнээс, агуулга, бүртгэсэн хүнээр хайх…" aria-label="Хайх" autocomplete="off"><button type="button" class="s-clear" aria-label="Хайлтыг цэвэрлэх" hidden>×</button></form>'
+    + '<div class="chips" id="pmchips"><a class="chip ' + (ch?'':'on') + '" data-c="" href="' + link('') + '">Бүгд <b class="cnt" data-c="">·</b></a>'
+    + '<a class="chip c-phone ' + (ch==='phone'?'on':'') + '" data-c="phone" href="' + link('phone') + '">Утас <b class="cnt" data-c="phone">·</b></a>'
+    + '<a class="chip c-email ' + (ch==='email'?'on':'') + '" data-c="email" href="' + link('email') + '">Мэйл <b class="cnt" data-c="email">·</b></a></div>'
+    + '<div id="pml">' + skCards(3) + '</div>';
+  bindClear($('#pms'));
+  liveSearch($('#pms'), v => { if(v===term) return; term = v; syncUrl(); refresh(); });
+  $('#pmchips').onclick = e => { const c = e.target.closest('.chip'); if(!c) return; e.preventDefault(); ch = c.dataset.c || ''; syncUrl(); refresh(); };
+  pmRefresh = () => refresh();
+  if(isStaff() && q.get('new')==='1') setTimeout(()=>{ if(!$('#pmModal')) openPmModal(); }, 200);
+  const add = $('#pmAdd'); if(add) add.onclick = () => openPmModal();
 
-  const safe = term.replace(/[%,()*\\"':;]/g,' ').trim();
-  let qb = sb.from('phone_mail_entries').select('*').order('entry_date',{ascending:false}).order('created_at',{ascending:false}).limit(1000);
-  if(ch) qb = qb.eq('channel', ch);
-  if(safe) qb = qb.or('sender.ilike.%'+safe+'%,content.ilike.%'+safe+'%,logged_by.ilike.%'+safe+'%');
-  if(seq !== navSeq) return;
-  const [{data,error}, allr] = await Promise.all([qb, sb.from('phone_mail_entries').select('channel').limit(10000)]);
-  if(error) throw error;
-  if(seq !== navSeq || !$('#pml')) return;
-  if(!allr.error){
-    const c = {phone:0,email:0}; allr.data.forEach(r=>{ c[r.channel]=(c[r.channel]||0)+1; });
-    document.querySelectorAll('#pmchips .cnt').forEach(b=>{ const k=b.dataset.c; b.textContent = k ? c[k] : allr.data.length; });
+  let listSeq = 0;
+  async function refresh(initial){
+    const my = ++listSeq;
+    const box = $('#pml'); if(!box) return;
+    if(!initial) box.classList.add('busy');
+    const safe = term.replace(/[%,()*\\"':;]/g,' ').trim();
+    let qb = sb.from('phone_mail_entries').select('*').order('entry_date',{ascending:false}).order('created_at',{ascending:false}).limit(1000);
+    if(ch) qb = qb.eq('channel', ch);
+    if(safe) qb = qb.or('sender.ilike.%'+safe+'%,content.ilike.%'+safe+'%,logged_by.ilike.%'+safe+'%');
+    const [{data,error}, allr] = await Promise.all([qb, sb.from('phone_mail_entries').select('channel').limit(10000)]);
+    if(my !== listSeq || seq !== navSeq || !$('#pml')) return;
+    if(error) throw error;
+    if(!allr.error){
+      const c = {phone:0,email:0}; allr.data.forEach(r=>{ c[r.channel]=(c[r.channel]||0)+1; });
+      document.querySelectorAll('#pmchips .cnt').forEach(b=>{ const k=b.dataset.c; const v = k ? c[k] : allr.data.length; if(b.textContent !== String(v)){ b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } });
+    }
+    document.querySelectorAll('#pmchips .chip').forEach(c => c.classList.toggle('on', (c.dataset.c||'') === ch));
+    pmCountRefresh();
+    box.classList.remove('busy');
+    box.innerHTML = data.length ? '<div class="flist list-anim">' + data.map(pmCard).join('') + '</div>'
+      : '<div class="empty card">' + (term||ch ? 'Хайлтад тохирох бүртгэл олдсонгүй.' : 'Одоогоор бүртгэл алга байна.' + (isStaff() ? ' «+ Бүртгэл нэмэх» товчоор эхний бүртгэлээ нэмнэ үү.' : '')) + '</div>';
+    box.querySelectorAll('[data-pmd]').forEach(b => b.onclick = async () => {
+      const r = data.find(x=>x.id===b.dataset.pmd);
+      if(!confirm('«' + r.sender + '»-с ирсэн бүртгэлийг устгах уу?')) return;
+      const {error:e1} = await sb.from('phone_mail_entries').delete().eq('id', r.id);
+      if(e1) return toast('Устгаж чадсангүй: ' + e1.message, true);
+      toast('Бүртгэлийг устгалаа', false, 'info'); refresh();
+    });
   }
-  pmCountRefresh();
-  $('#pml').innerHTML = data.length ? '<div class="flist">' + data.map(pmCard).join('') + '</div>'
-    : '<div class="empty card">' + (term||ch ? 'Хайлтад тохирох бүртгэл олдсонгүй.' : 'Одоогоор бүртгэл алга байна.' + (isStaff() ? ' «+ Бүртгэл нэмэх» товчоор эхний бүртгэлээ нэмнэ үү.' : '')) + '</div>';
-  $('#pml').querySelectorAll('[data-pmd]').forEach(b => b.onclick = async () => {
-    const r = data.find(x=>x.id===b.dataset.pmd);
-    if(!confirm('«' + r.sender + '»-с ирсэн бүртгэлийг устгах уу?')) return;
-    const {error:e1} = await sb.from('phone_mail_entries').delete().eq('id', r.id);
-    if(e1) return toast('Устгаж чадсангүй: ' + e1.message, true);
-    toast('Бүртгэлийг устгалаа'); viewIntake(parseHash().q);
-  });
+  await refresh(true);
 }
+let pmRefresh = null;
+
 function pmCard(r){
   const c = CH[r.channel] || {label:r.channel, icon:''};
   return '<article class="card pm pm-' + esc(r.channel) + '" data-id="' + esc(r.id) + '">'
@@ -568,9 +615,73 @@ function pmCard(r){
     + '<p class="pm-content prose">' + esc(r.content) + '</p>'
     + '<div class="meta pm-by">Бүртгэсэн: <b>' + esc(r.logged_by) + '</b></div></article>';
 }
+/* ---------- v4: modal (preview + new entry) ---------- */
+let modalPrevFocus = null;
+function openModal(html, cls){
+  closeModal(true);
+  modalPrevFocus = document.activeElement;
+  const m = document.createElement('div');
+  m.className = 'modal-bg'; m.id = 'appModal';
+  m.innerHTML = '<div class="modal ' + (cls||'') + '" role="dialog" aria-modal="true">' + html + '</div>';
+  document.body.appendChild(m); document.body.classList.add('modal-open');
+  m.addEventListener('mousedown', e => { if(e.target === m) closeModal(); });
+  m.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeModal());
+  requestAnimationFrame(()=>requestAnimationFrame(()=>m.classList.add('in')));
+  const f = m.querySelector('[autofocus], input:not([type=hidden]), textarea, button');
+  if(f && matchMedia('(pointer:fine)').matches) setTimeout(()=>f.focus({preventScroll:true}), 260);
+  return m;
+}
+function closeModal(instant){
+  const m = $('#appModal'); if(!m) return;
+  if(instant){ m.remove(); document.body.classList.remove('modal-open'); return; }
+  m.classList.remove('in'); m.classList.add('out'); m.id = 'appModalClosing';
+  setTimeout(()=>{ m.remove(); if(!$('#appModal')) document.body.classList.remove('modal-open'); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+  if(modalPrevFocus && modalPrevFocus.focus) try{ modalPrevFocus.focus({preventScroll:true}); }catch(e){}
+}
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#appModal')) closeModal(); });
+const X_BTN = '<button type="button" class="modal-x" data-close aria-label="Хаах"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+
+async function openPreview(id){
+  const m = openModal('<div class="modal-h"><div class="pv-title"><i class="sk sk-l w50"></i></div>' + X_BTN + '</div><div class="pv-body" id="mpv">' + skCards(2) + '</div>', 'modal-preview');
+  const {data:f, error} = await sb.from('files').select('*').eq('id', id).maybeSingle();
+  if($('#appModal') !== m) return;
+  if(error || !f){ $('#mpv', m).innerHTML = '<div class="note">Файл олдсонгүй.</div>'; return; }
+  const cats = await getCats().catch(()=>[]); const cm = catMap(cats);
+  if($('#appModal') !== m) return;
+  const url = pubUrl(f), dl = pubUrl(f,true);
+  $('.modal-h', m).innerHTML = badge(f.ext) + '<div class="pv-title"><h2>' + esc(f.title) + '</h2><div class="meta">' + kindPill(kindOf(f.ext)) + ' · ' + fmtDate(f.created_at) + ' · ' + esc(f.original_name) + (f.size_bytes?' · '+fmtSize(f.size_bytes):'') + (f.uploader_name?' · Оруулсан: '+esc(f.uploader_name):'') + '</div></div>'
+    + '<div class="modal-acts"><a class="btn primary sm" href="' + esc(dl) + '">⬇ Татаж авах</a><a class="btn soft sm" href="' + esc(url) + '" target="_blank" rel="noopener">Шинэ цонхонд</a>' + X_BTN + '</div>';
+  const pv = $('#mpv', m);
+  pv.innerHTML = '<div class="loading">Ачаалж байна…</div>';
+  const officeViewer = () => { pv.innerHTML = '<iframe title="Урьдчилан харах" src="https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(url) + '"></iframe>'; };
+  try{
+    if(f.ext==='pdf') await previewPdf(url, pv);
+    else if(f.ext==='docx') await previewDocx(url, pv);
+    else if(['doc','ppt','pptx','odp','rtf','odt','ods'].includes(f.ext)) officeViewer();
+    else if(['xls','xlsx','csv'].includes(f.ext)) await previewXlsx(url, pv);
+    else if(IMG_EXTS.includes(f.ext)) await previewImg(url, pv, f);
+    else pv.innerHTML = '<div class="note">Энэ төрлийн файлыг урьдчилан харах боломжгүй. Файлыг татаж аван үзнэ үү.</div>';
+  }catch(e){
+    console.error(e);
+    pv.innerHTML = '<div class="note">Урьдчилан харах боломжгүй байна. Файлыг татаж аван үзнэ үү.</div>';
+  }
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-pv]'); if(!a) return;
+  if(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault(); openPreview(a.dataset.pv);
+});
+
+function openPmModal(){
+  if(!isStaff()){ location.hash = '#/admin'; return; }
+  const m = openModal('<div class="modal-h"><h2 id="pmfH">Шинэ бүртгэл</h2>' + X_BTN + '</div><div class="modal-b" id="pmModal"></div>', 'modal-form');
+  mountPmForm($('#pmModal', m), () => { if(pmRefresh && parseHash().parts[0]==='intake') pmRefresh(); });
+  $('.modal', m).setAttribute('aria-labelledby', 'pmfH');
+}
+
 function mountPmForm(box, done){
   let ch = 'phone';
-  box.innerHTML = '<section class="card pmform" aria-labelledby="pmfH"><h2 id="pmfH" style="margin-top:0">Шинэ бүртгэл</h2><form id="pmf" novalidate>'
+  box.innerHTML = '<section class="pmform" aria-labelledby="pmfH"><form id="pmf" novalidate>'
     + '<span class="lbl" id="chLbl">Суваг</span><div class="seg" role="group" aria-labelledby="chLbl">'
     + '<button type="button" class="seg-b on" data-ch="phone" aria-pressed="true">📞 Утас</button>'
     + '<button type="button" class="seg-b" data-ch="email" aria-pressed="false">✉ Мэйл</button></div>'
@@ -580,7 +691,7 @@ function mountPmForm(box, done){
     + '<p class="meta" style="margin:.6rem 0 0">Бүртгэх хүн: <b>' + esc(myName()) + '</b></p>'
     + '<div class="err" id="pm_e"></div><div class="qacts"><button class="btn" id="pm_b">Хадгалах</button> <button type="button" class="btn sec" id="pm_x">Болих</button></div></form></section>';
   box.querySelectorAll('.seg-b').forEach(b => b.onclick = () => { ch = b.dataset.ch; box.querySelectorAll('.seg-b').forEach(x => { const on = x===b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); });
-  $('#pm_x').onclick = () => { box.innerHTML = ''; };
+  $('#pm_x').onclick = () => { if(box.id === 'pmModal') closeModal(); else box.innerHTML = ''; };
   $('#pm_s').focus();
   $('#pmf').onsubmit = async e => {
     e.preventDefault();
@@ -593,7 +704,8 @@ function mountPmForm(box, done){
     const {error} = await sb.from('phone_mail_entries').insert({channel: ch, entry_date: d, sender: s, content: c, logged_by: (myName()||'Хамт олон').slice(0,120)});
     if(error){ console.error(error); err.textContent = 'Хадгалж чадсангүй: ' + error.message; btn.disabled = false; btn.textContent = 'Хадгалах'; return; }
     toast('Бүртгэл нэмэгдлээ');
-    if(location.hash !== '#/intake') location.hash = '#/intake'; else done();
+    if(box.id === 'pmModal') closeModal();
+    if(location.hash.split('?')[0] !== '#/intake') location.hash = '#/intake'; else done();
   };
 }
 
@@ -604,30 +716,40 @@ async function route(){
   if(sceneCleanup){ sceneCleanup(); sceneCleanup=null; }
   $('#nav').classList.remove('open'); $('#burger').setAttribute('aria-expanded','false');
   const {parts,q} = parseHash();
-  app.innerHTML = '<div class="loading">Ачаалж байна…</div>';
+  closeModal(true);
+  app.innerHTML = skeletonPage();
+  const swap = async () => {
   try{
     const [a,b] = parts;
     if(!a) await viewHome();
     else if(a==='files') await viewFiles(q, seq);
     else if(a==='intake') await viewIntake(q, seq);
     else if(a==='file' && b) await viewFile(b);
-    else if(a==='news') b ? await viewNews(b) : await viewNewsList();
-    else if(a==='login') session ? (location.hash='#/admin') : viewLogin();
+    else if(a==='ne'+'ws'){ location.replace('#/'); return; }
+    else if(a==='ne'+'ws'){ location.replace('#/'); return; }
+        else if(a==='login') session ? (location.hash='#/admin') : viewLogin();
     else if(a==='admin') await viewAdmin(b);
     else app.innerHTML = '<div class="empty card">Хуудас олдсонгүй. <a href="#/">Нүүр хуудас</a></div>';
   }catch(e){
     console.error(e);
     if(seq===navSeq) app.innerHTML = '<div class="empty card">Алдаа гарлаа. Дахин оролдоно уу.</div>';
   }
+  };
+  await swap();
+  if(seq===navSeq){ app.classList.remove('view-in'); void app.offsetWidth; app.classList.add('view-in'); }
+  app.dataset.ready = '1';
   if(seq===navSeq && !q.has('p')) window.scrollTo(0,0);
 }
 
 /* ---------- init ---------- */
 document.title = C.siteName;
 $('#brandName').textContent = C.shortName || C.siteName;
-$('#footName').textContent = C.siteName; $('#footContact').textContent = C.contact; $('#year').textContent = new Date().getFullYear();
+$('#footName').textContent = C.siteName;
+  const fc = (C.contact||'').trim(); const fe = $('#footContact');
+  if(!fc || /config\.js/.test(fc)) fe.remove(); else fe.textContent = fc; $('#year').textContent = new Date().getFullYear();
+addEventListener('scroll', () => $('#siteHeader').classList.toggle('scrolled', scrollY > 4), {passive:true});
 $('#burger').onclick = () => { const o=$('#nav').classList.toggle('open'); $('#burger').setAttribute('aria-expanded',o); };
-$('#navLogout').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); toast('Гарлаа'); location.hash='#/'; };
+$('#navLogout').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); toast('Системээс гарлаа', false, 'info'); location.hash='#/'; };
 sb.auth.onAuthStateChange((ev, s) => { const was=!!session; session = s; updateAuthUI(); if(ev==='SIGNED_IN'&&!was&&document.readyState!=='loading'&&app.querySelector('#lf')) { location.hash = isAdmin() ? '#/admin' : '#/files'; route(); } if(ev==='SIGNED_OUT') route(); });
 window.addEventListener('hashchange', route);
 (async()=>{ const {data} = await sb.auth.getSession(); session = data.session; updateAuthUI(); route(); pmCountRefresh(); })();
